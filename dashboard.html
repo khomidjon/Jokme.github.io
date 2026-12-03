@@ -278,24 +278,7 @@
         });
 
         // --- USER PROFILE MANTIQI ---
-        const defaultAvatar = "https://cdn-icons-png.flaticon.com/512/149/149071.png";
-        const userStr = localStorage.getItem('atom_user');
-
-        if (!userStr) {
-            window.location.href = 'index.html';
-        } else {
-            const user = JSON.parse(userStr);
-            
-            document.getElementById('u-name').innerText = user.name || "Foydalanuvchi";
-            document.getElementById('u-email').innerText = user.email || "";
-            
-            const imgElement = document.getElementById('u-img');
-            imgElement.src = user.picture ? user.picture : defaultAvatar;
-            
-            imgElement.onerror = function() {
-                this.src = defaultAvatar;
-            };
-        }
+        
 
         // Chiqish funksiyasi
         function logoutUser() {
