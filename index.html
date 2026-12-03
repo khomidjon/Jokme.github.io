@@ -10,7 +10,6 @@
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
 
     <style>
-        /* DIZAYN O'ZGARISHSI QOLDI (Sizniki bilan bir xil) */
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: sans-serif; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #000; color: white; overflow: hidden; }
         .container { position: relative; z-index: 10; max-width: 450px; width: 90%; padding: 20px; }
@@ -21,9 +20,83 @@
         .hidden { display: none; }
         .loader { border: 4px solid #f3f3f3; border-top: 4px solid #3498db; border-radius: 50%; width: 30px; height: 30px; animation: spin 2s linear infinite; margin: 20px auto; }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* O'NG YUQORI BURCHAK TEZKOR PROFILLAR MENYUSI */
+        .quick-profiles-wrap {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 50;
+        }
+        .quick-profiles-btn {
+            width: auto;
+            padding: 10px 16px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            backdrop-filter: blur(10px);
+            font-size: 13px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .quick-profiles-btn:hover {
+            background: rgba(102, 126, 234, 0.25);
+            border-color: #667eea;
+        }
+        .quick-profiles-menu {
+            position: absolute;
+            top: 48px;
+            right: 0;
+            width: 260px;
+            background: rgba(18, 18, 28, 0.96);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 16px;
+            padding: 8px;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+            text-align: left;
+        }
+        .quick-profile-item {
+            padding: 10px 12px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background 0.2s;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .quick-profile-item:hover {
+            background: rgba(102, 126, 234, 0.2);
+        }
+        .quick-profile-name {
+            font-size: 13px;
+            font-weight: 600;
+            color: #fff;
+        }
+        .quick-profile-email {
+            font-size: 11px;
+            color: #aaa;
+            word-break: break-all;
+        }
+        .quick-profile-empty {
+            padding: 12px;
+            font-size: 12px;
+            color: #999;
+            text-align: center;
+        }
     </style>
 </head>
 <body>
+
+    <!-- O'NG YUQORI BURCHAK PROFILLAR TUGMASI -->
+    <div class="quick-profiles-wrap">
+        <button type="button" class="quick-profiles-btn" onclick="toggleProfilesMenu(event)">
+            <span>Profillar</span>
+            <span id="profiles-count">(0)</span>
+        </button>
+        <div id="quick-profiles-menu" class="quick-profiles-menu hidden"></div>
+    </div>
 
     <div class="container">
         <div class="login-box">
@@ -31,9 +104,9 @@
             <p id="subtitle" style="margin-bottom: 20px; color: #ccc;">Tizimga kiring yoki ro'yxatdan o'ting</p>
 
             <div id="auth-form">
-                <input type="text" id="username" placeholder="Ismingiz (faqat ro'yxatdan o'tishda)" class="hidden">
-                <input type="email" id="email" placeholder="Email">
-                <input type="password" id="password" placeholder="Parol">
+                <input type="text" id="username" placeholder="Ismingiz (faqat ro'yxatdan o'tishda)" autocomplete="name" class="hidden">
+                <input type="email" id="email" placeholder="Email" autocomplete="email">
+                <input type="password" id="password" placeholder="Parol" autocomplete="current-password">
                 
                 <button id="main-btn" onclick="handleAuth()">Kirish</button>
                 
@@ -74,13 +147,103 @@
         const db = firebase.firestore();
 
         let isLogin = true;
+        const SAVED_PROFILES_KEY = 'jarvis_saved_profiles';
+
+        // ---------------------------------------------------------
+        // TEZKOR PROFILLAR RO'YXATI (O'NG YUQORI BURCHAK)
+        // ---------------------------------------------------------
+        function getSavedProfiles() {
+            try {
+                const raw = localStorage.getItem(SAVED_PROFILES_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveProfileToQuickList(profile) {
+            if (!profile || !profile.email) return;
+            const list = getSavedProfiles().filter(item => item.email !== profile.email);
+            list.unshift({
+                name: profile.name || "Foydalanuvchi",
+                email: profile.email,
+                uid: profile.uid || ""
+            });
+            localStorage.setItem(SAVED_PROFILES_KEY, JSON.stringify(list.slice(0, 6)));
+            renderProfilesMenu();
+        }
+
+        function renderProfilesMenu() {
+            const list = getSavedProfiles();
+            const menu = document.getElementById('quick-profiles-menu');
+            const countEl = document.getElementById('profiles-count');
+            countEl.innerText = `(${list.length})`;
+
+            if (!list.length) {
+                menu.innerHTML = `<div class="quick-profile-empty">Saqlangan profillar hali yo'q</div>`;
+                return;
+            }
+
+            menu.innerHTML = list.map((p, idx) => `
+                <div class="quick-profile-item" onclick="quickSelectProfile(${idx})">
+                    <span class="quick-profile-name">${escapeHtml(p.name)}</span>
+                    <span class="quick-profile-email">${escapeHtml(p.email)}</span>
+                </div>
+            `).join('');
+        }
+
+        function toggleProfilesMenu(e) {
+            e.stopPropagation();
+            const menu = document.getElementById('quick-profiles-menu');
+            menu.classList.toggle('hidden');
+        }
+
+        function quickSelectProfile(index) {
+            const list = getSavedProfiles();
+            const chosen = list[index];
+            if (!chosen) return;
+
+            if (!isLogin) {
+                toggleMode();
+            }
+
+            document.getElementById('email').value = chosen.email;
+            document.getElementById('quick-profiles-menu').classList.add('hidden');
+
+            // Agar foydalanuvchi allaqachon Firebase sessiyasida bo'lsa, darhol kiradi;
+            // aks holda email maydonini to'ldirib parolga fokus beradi.
+            const currentUser = auth.currentUser;
+            if (currentUser && currentUser.email === chosen.email && currentUser.emailVerified) {
+                saveUserAndRedirect(currentUser);
+            } else {
+                const passInput = document.getElementById('password');
+                passInput.focus();
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        document.addEventListener('click', () => {
+            const menu = document.getElementById('quick-profiles-menu');
+            if (menu && !menu.classList.contains('hidden')) {
+                menu.classList.add('hidden');
+            }
+        });
+
+        renderProfilesMenu();
 
         // ---------------------------------------------------------
         // AVTO-LOGIN (Agar email tasdiqlangan bo'lsa)
         // ---------------------------------------------------------
         auth.onAuthStateChanged((user) => {
             if (user && user.emailVerified) {
-                // Foydalanuvchi tasdiqlangan -> Dashboardga o'tish
                 saveUserAndRedirect(user);
             }
         });
@@ -94,17 +257,20 @@
             const btn = document.getElementById('main-btn');
             const toggleText = document.getElementById('toggle-text');
             const usernameInput = document.getElementById('username');
+            const passwordInput = document.getElementById('password');
 
             if (isLogin) {
                 title.innerText = "Xush kelibsiz";
                 btn.innerText = "Kirish";
                 toggleText.innerText = "Hali hisobingiz yo'qmi? Ro'yxatdan o'tish";
                 usernameInput.classList.add('hidden');
+                passwordInput.setAttribute('autocomplete', 'current-password');
             } else {
                 title.innerText = "Ro'yxatdan o'tish";
                 btn.innerText = "Ro'yxatdan o'tish";
                 toggleText.innerText = "Hisobingiz bormi? Kirish";
                 usernameInput.classList.remove('hidden');
+                passwordInput.setAttribute('autocomplete', 'new-password');
             }
         }
 
@@ -112,9 +278,9 @@
         // ASOSIY FUNKSIYA
         // ---------------------------------------------------------
         function handleAuth() {
-            const email = document.getElementById('email').value;
+            const email = document.getElementById('email').value.trim();
             const password = document.getElementById('password').value;
-            const username = document.getElementById('username').value;
+            const username = document.getElementById('username').value.trim();
             const btn = document.getElementById('main-btn');
 
             if (!email || !password) {
@@ -144,28 +310,34 @@
                     });
             } else {
                 // --- RO'YXATDAN O'TISH ---
-                if (!username) { alert("Ismingizni kiriting!"); return; }
+                if (!username) {
+                    alert("Ismingizni kiriting!");
+                    btn.innerText = "Ro'yxatdan o'tish";
+                    btn.disabled = false;
+                    return;
+                }
 
                 auth.createUserWithEmailAndPassword(email, password)
                     .then((cred) => {
-                        // 1. Profilni yangilash
                         cred.user.updateProfile({ displayName: username });
-                        
-                        // 2. Bazaga yozish
+
                         db.collection("users").doc(cred.user.uid).set({
                             username: username,
                             email: email,
                             createdAt: new Date().toISOString()
                         });
 
-                        // 3. Emailga silka yuborish
+                        saveProfileToQuickList({
+                            name: username,
+                            email: email,
+                            uid: cred.user.uid
+                        });
+
                         cred.user.sendEmailVerification().then(() => {
-                            // 4. KUTISH EKRANINI YOQISH
                             document.getElementById('auth-form').classList.add('hidden');
                             document.getElementById('waiting-screen').classList.remove('hidden');
                             document.getElementById('sent-email').innerText = email;
 
-                            // 5. AVTO-TEKSHIRUVNI BOSHLASH (Magic)
                             startEmailCheckTimer(cred.user);
                         });
                     })
@@ -182,26 +354,25 @@
         // ---------------------------------------------------------
         function startEmailCheckTimer(user) {
             const intervalId = setInterval(() => {
-                // User ma'lumotlarini yangilash (Reload)
                 user.reload().then(() => {
                     if (user.emailVerified) {
-                        // AGAR TASDIQLANGAN BO'LSA -> TO'XTATISH VA O'TKAZISH
                         clearInterval(intervalId);
                         saveUserAndRedirect(user);
                     }
                 });
-            }, 3000); // Har 3 soniyada tekshiradi
+            }, 3000);
         }
 
         function saveUserAndRedirect(user) {
-            localStorage.setItem('atom_user', JSON.stringify({
+            const profileData = {
                 name: user.displayName || "Foydalanuvchi",
                 email: user.email,
                 uid: user.uid
-            }));
+            };
+            localStorage.setItem('atom_user', JSON.stringify(profileData));
+            saveProfileToQuickList(profileData);
             window.location.href = 'dashboard.html';
         }
-
     </script>
 </body>
 </html>
