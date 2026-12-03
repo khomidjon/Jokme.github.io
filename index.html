@@ -5,9 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Jarvis - Auth</title>
     
+    <!-- FIREBASE SDK -->
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+
+    <!-- GOOGLE ONE TAP SDK -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
 
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -17,86 +21,42 @@
         input { width: 100%; padding: 14px; margin-bottom: 15px; background: rgba(255,255,255,0.1); border: 1px solid #444; color: white; border-radius: 10px; }
         button { width: 100%; padding: 14px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border: none; color: white; border-radius: 10px; cursor: pointer; font-weight: bold; }
         button:hover { opacity: 0.9; }
+        
+        .google-btn {
+            background: #ffffff;
+            color: #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 15px;
+            font-weight: 600;
+        }
+        .google-btn:hover { background: #f1f1f1; }
+        .google-btn img { width: 20px; height: 20px; }
+
+        .divider {
+            display: flex;
+            align-items: center;
+            text-align: center;
+            color: #666;
+            margin: 20px 0;
+            font-size: 13px;
+        }
+        .divider::before, .divider::after {
+            content: '';
+            flex: 1;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .divider:not(:empty)::before { margin-right: .5em; }
+        .divider:not(:empty)::after { margin-left: .5em; }
+
         .hidden { display: none; }
         .loader { border: 4px solid #f3f3f3; border-top: 4px solid #3498db; border-radius: 50%; width: 30px; height: 30px; animation: spin 2s linear infinite; margin: 20px auto; }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-
-        /* O'NG YUQORI BURCHAK TEZKOR PROFILLAR MENYUSI */
-        .quick-profiles-wrap {
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            z-index: 50;
-        }
-        .quick-profiles-btn {
-            width: auto;
-            padding: 10px 16px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            backdrop-filter: blur(10px);
-            font-size: 13px;
-            font-weight: 600;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-        .quick-profiles-btn:hover {
-            background: rgba(102, 126, 234, 0.25);
-            border-color: #667eea;
-        }
-        .quick-profiles-menu {
-            position: absolute;
-            top: 48px;
-            right: 0;
-            width: 260px;
-            background: rgba(18, 18, 28, 0.96);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            border-radius: 16px;
-            padding: 8px;
-            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
-            text-align: left;
-        }
-        .quick-profile-item {
-            padding: 10px 12px;
-            border-radius: 10px;
-            cursor: pointer;
-            transition: background 0.2s;
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-        }
-        .quick-profile-item:hover {
-            background: rgba(102, 126, 234, 0.2);
-        }
-        .quick-profile-name {
-            font-size: 13px;
-            font-weight: 600;
-            color: #fff;
-        }
-        .quick-profile-email {
-            font-size: 11px;
-            color: #aaa;
-            word-break: break-all;
-        }
-        .quick-profile-empty {
-            padding: 12px;
-            font-size: 12px;
-            color: #999;
-            text-align: center;
-        }
     </style>
 </head>
 <body>
-
-    <!-- O'NG YUQORI BURCHAK PROFILLAR TUGMASI -->
-    <div class="quick-profiles-wrap">
-        <button type="button" class="quick-profiles-btn" onclick="toggleProfilesMenu(event)">
-            <span>Profillar</span>
-            <span id="profiles-count">(0)</span>
-        </button>
-        <div id="quick-profiles-menu" class="quick-profiles-menu hidden"></div>
-    </div>
 
     <div class="container">
         <div class="login-box">
@@ -110,6 +70,14 @@
                 
                 <button id="main-btn" onclick="handleAuth()">Kirish</button>
                 
+                <div class="divider">YOKI</div>
+
+                <!-- GOOGLE BILAN KIRISH TUGMASI -->
+                <button type="button" class="google-btn" onclick="loginWithGooglePopup()">
+                    <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google">
+                    Google orqali kirish
+                </button>
+
                 <p style="margin-top: 15px; font-size: 14px; cursor: pointer; color: #667eea;" onclick="toggleMode()">
                     <span id="toggle-text">Hali hisobingiz yo'qmi? Ro'yxatdan o'tish</span>
                 </p>
@@ -145,105 +113,62 @@
         firebase.initializeApp(firebaseConfig);
         const auth = firebase.auth();
         const db = firebase.firestore();
+        const googleProvider = new firebase.auth.GoogleAuthProvider();
 
         let isLogin = true;
-        const SAVED_PROFILES_KEY = 'jarvis_saved_profiles';
 
         // ---------------------------------------------------------
-        // TEZKOR PROFILLAR RO'YXATI (O'NG YUQORI BURCHAK)
+        // GOOGLE ONE TAP (BURCHAKDAN CHIQADIGAN OYNA)
         // ---------------------------------------------------------
-        function getSavedProfiles() {
-            try {
-                const raw = localStorage.getItem(SAVED_PROFILES_KEY);
-                const parsed = raw ? JSON.parse(raw) : [];
-                return Array.isArray(parsed) ? parsed : [];
-            } catch (e) {
-                return [];
-            }
-        }
-
-        function saveProfileToQuickList(profile) {
-            if (!profile || !profile.email) return;
-            const list = getSavedProfiles().filter(item => item.email !== profile.email);
-            list.unshift({
-                name: profile.name || "Foydalanuvchi",
-                email: profile.email,
-                uid: profile.uid || ""
+        window.onload = function () {
+            // Google One Tap ni yuklash
+            google.accounts.id.initialize({
+                client_id: "960863192078-0123456789.apps.googleusercontent.com", // Firebase Web Client ID bo'ladi
+                callback: handleGoogleOneTapResponse
             });
-            localStorage.setItem(SAVED_PROFILES_KEY, JSON.stringify(list.slice(0, 6)));
-            renderProfilesMenu();
+
+            // Avtomatik o'ng yuqori burchakda Google akkount pop-up chiqarish
+            google.accounts.id.prompt();
+        };
+
+        function handleGoogleOneTapResponse(response) {
+            const credential = firebase.auth.GoogleAuthProvider.credential(response.credential);
+            auth.signInWithCredential(credential)
+                .then((result) => {
+                    saveUserAndRedirect(result.user);
+                })
+                .catch((error) => {
+                    console.error("One Tap Error:", error);
+                });
         }
-
-        function renderProfilesMenu() {
-            const list = getSavedProfiles();
-            const menu = document.getElementById('quick-profiles-menu');
-            const countEl = document.getElementById('profiles-count');
-            countEl.innerText = `(${list.length})`;
-
-            if (!list.length) {
-                menu.innerHTML = `<div class="quick-profile-empty">Saqlangan profillar hali yo'q</div>`;
-                return;
-            }
-
-            menu.innerHTML = list.map((p, idx) => `
-                <div class="quick-profile-item" onclick="quickSelectProfile(${idx})">
-                    <span class="quick-profile-name">${escapeHtml(p.name)}</span>
-                    <span class="quick-profile-email">${escapeHtml(p.email)}</span>
-                </div>
-            `).join('');
-        }
-
-        function toggleProfilesMenu(e) {
-            e.stopPropagation();
-            const menu = document.getElementById('quick-profiles-menu');
-            menu.classList.toggle('hidden');
-        }
-
-        function quickSelectProfile(index) {
-            const list = getSavedProfiles();
-            const chosen = list[index];
-            if (!chosen) return;
-
-            if (!isLogin) {
-                toggleMode();
-            }
-
-            document.getElementById('email').value = chosen.email;
-            document.getElementById('quick-profiles-menu').classList.add('hidden');
-
-            // Agar foydalanuvchi allaqachon Firebase sessiyasida bo'lsa, darhol kiradi;
-            // aks holda email maydonini to'ldirib parolga fokus beradi.
-            const currentUser = auth.currentUser;
-            if (currentUser && currentUser.email === chosen.email && currentUser.emailVerified) {
-                saveUserAndRedirect(currentUser);
-            } else {
-                const passInput = document.getElementById('password');
-                passInput.focus();
-            }
-        }
-
-        function escapeHtml(str) {
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
-        }
-
-        document.addEventListener('click', () => {
-            const menu = document.getElementById('quick-profiles-menu');
-            if (menu && !menu.classList.contains('hidden')) {
-                menu.classList.add('hidden');
-            }
-        });
-
-        renderProfilesMenu();
 
         // ---------------------------------------------------------
-        // AVTO-LOGIN (Agar email tasdiqlangan bo'lsa)
+        // GOOGLE BILAN KIRISH (POPUP TUGMASI)
+        // ---------------------------------------------------------
+        function loginWithGooglePopup() {
+            auth.signInWithPopup(googleProvider)
+                .then((result) => {
+                    const user = result.user;
+                    // Bazaga foydalanuvchini yozib qo'yish
+                    db.collection("users").doc(user.uid).set({
+                        username: user.displayName,
+                        email: user.email,
+                        photo: user.photoURL,
+                        createdAt: new Date().toISOString()
+                    }, { merge: true });
+
+                    saveUserAndRedirect(user);
+                })
+                .catch((error) => {
+                    alert("Google bilan kirishda xatolik: " + error.message);
+                });
+        }
+
+        // ---------------------------------------------------------
+        // AVTO-LOGIN (Sessiya mavjud bo'lsa)
         // ---------------------------------------------------------
         auth.onAuthStateChanged((user) => {
-            if (user && user.emailVerified) {
+            if (user && (user.emailVerified || user.providerData.some(p => p.providerId === 'google.com'))) {
                 saveUserAndRedirect(user);
             }
         });
@@ -257,25 +182,22 @@
             const btn = document.getElementById('main-btn');
             const toggleText = document.getElementById('toggle-text');
             const usernameInput = document.getElementById('username');
-            const passwordInput = document.getElementById('password');
 
             if (isLogin) {
                 title.innerText = "Xush kelibsiz";
                 btn.innerText = "Kirish";
                 toggleText.innerText = "Hali hisobingiz yo'qmi? Ro'yxatdan o'tish";
                 usernameInput.classList.add('hidden');
-                passwordInput.setAttribute('autocomplete', 'current-password');
             } else {
                 title.innerText = "Ro'yxatdan o'tish";
                 btn.innerText = "Ro'yxatdan o'tish";
                 toggleText.innerText = "Hisobingiz bormi? Kirish";
                 usernameInput.classList.remove('hidden');
-                passwordInput.setAttribute('autocomplete', 'new-password');
             }
         }
 
         // ---------------------------------------------------------
-        // ASOSIY FUNKSIYA
+        // EMAIL/PAROL ORQALI KIRISH/RO'YXATDAN O'TISH
         // ---------------------------------------------------------
         function handleAuth() {
             const email = document.getElementById('email').value.trim();
@@ -292,7 +214,6 @@
             btn.disabled = true;
 
             if (isLogin) {
-                // --- KIRISH ---
                 auth.signInWithEmailAndPassword(email, password)
                     .then((cred) => {
                         if (cred.user.emailVerified) {
@@ -309,28 +230,16 @@
                         btn.disabled = false;
                     });
             } else {
-                // --- RO'YXATDAN O'TISH ---
-                if (!username) {
-                    alert("Ismingizni kiriting!");
-                    btn.innerText = "Ro'yxatdan o'tish";
-                    btn.disabled = false;
-                    return;
-                }
+                if (!username) { alert("Ismingizni kiriting!"); btn.disabled = false; return; }
 
                 auth.createUserWithEmailAndPassword(email, password)
                     .then((cred) => {
                         cred.user.updateProfile({ displayName: username });
-
+                        
                         db.collection("users").doc(cred.user.uid).set({
                             username: username,
                             email: email,
                             createdAt: new Date().toISOString()
-                        });
-
-                        saveProfileToQuickList({
-                            name: username,
-                            email: email,
-                            uid: cred.user.uid
                         });
 
                         cred.user.sendEmailVerification().then(() => {
@@ -349,9 +258,6 @@
             }
         }
 
-        // ---------------------------------------------------------
-        // SEHRLI KOD: Email tasdiqlanganini har 3 soniyada tekshiradi
-        // ---------------------------------------------------------
         function startEmailCheckTimer(user) {
             const intervalId = setInterval(() => {
                 user.reload().then(() => {
@@ -364,13 +270,12 @@
         }
 
         function saveUserAndRedirect(user) {
-            const profileData = {
+            localStorage.setItem('atom_user', JSON.stringify({
                 name: user.displayName || "Foydalanuvchi",
                 email: user.email,
+                picture: user.photoURL || "",
                 uid: user.uid
-            };
-            localStorage.setItem('atom_user', JSON.stringify(profileData));
-            saveProfileToQuickList(profileData);
+            }));
             window.location.href = 'dashboard.html';
         }
     </script>
